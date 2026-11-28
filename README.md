@@ -15,7 +15,7 @@ A web page on GitHub Pages cannot talk to a TV directly: browsers block secure p
 
 - **Remote keys** and **typing into the TV** go over the TV's local JointSpace v6 API (`https://<tv>:1926/6/input/key`, `/6/input/textentry`), after a one-time PIN pairing with HTTP digest authentication.
 - **Netflix, Prime Video and YouTube** are opened with DIAL (`http://<tv>:56789/apps/...`), which Titan OS allows without pairing.
-- **Power**: the Standby key toggles the TV while it is in quick standby. If the TV has left the network (deep standby), the bridge sends a Wake-on-LAN packet to the MAC address read during pairing.
+- **Power**: the bridge first asks the TV for its power state. If it is on, the Standby key switches it off. If it is in quick standby, the bridge asks it to switch on (`/6/powerstate`) and also sends Wake-on-LAN. If the TV has left the network (deep standby), a Wake-on-LAN burst goes to the MAC address read during pairing (or typed in Settings), which needs *Switch on with Wi-Fi (WoWLAN)* enabled on the TV.
 
 Everything stays on your home network; nothing is sent to the internet. The pairing password is saved in `~/.philips_tv_remote.json` (readable only by your user).
 
@@ -58,13 +58,13 @@ Not included: **Ambilight** (the 55PUS7009 has no Ambilight), **List** and **TV 
 | Phone shows "Cannot reach the bridge" | The Mac is asleep, the Terminal window was closed, or the phone is on another network (guest Wi-Fi, mobile data). |
 | "No Philips JointSpace API answered" | Switch the TV fully on, check its IP address, and make sure it is not in *Screen mirroring* mode (the TV leaves the network then). |
 | "The TV rejected the stored pairing" | Pair again (e.g. after a factory reset or software update). |
-| Power does not switch the TV on | Enable TV: Settings → Wireless and networks → *Switch on with Wi-Fi (WoWLAN)*. |
+| Power switches the TV off but not on | On the TV turn on Settings → Wireless and networks → *Switch on with Wi-Fi (WoWLAN)*, and check that Settings in the remote shows the TV's MAC address (copy it from the TV's network settings if empty). The power button asks the TV for its state: if it is still on the network it is told to switch on, otherwise a Wake-on-LAN burst is sent. |
 | Some key does nothing | The TV accepted it but has no function for it in the current screen. |
 
 ## Development and tests
 
 ```
-python3 tests/test_bridge.py     # 30 end-to-end checks against a simulated TV
+python3 tests/test_bridge.py     # 36 end-to-end checks against a simulated TV
 ```
 
 The tests run entirely in memory: a simulated Philips TV (`tests/fake_tv.py`) enforces the real pairing signature (HMAC-SHA1 with the Philips shared key), digest authentication with nonce rotation, and DIAL's Origin rule. The digest code is also checked against the worked example in RFC 2617. The protocol follows the open-source Home Assistant library [ha-philipsjs](https://github.com/danielperna84/ha-philipsjs) and published notes on Titan OS TVs. It has not yet been run against a physical 55PUS7009; please report what works.

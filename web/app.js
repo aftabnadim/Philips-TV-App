@@ -24,6 +24,7 @@
       $("setupState").textContent = !s.host ? "No TV set up yet." :
         (s.paired ? `Paired with ${s.name} at ${s.host}.` : `TV found at ${s.host}; not paired yet.`);
       if (s.host) $("hostIn").value = s.host;
+      if (s.mac) $("macIn").value = s.mac;
       if (!s.host || !s.paired) $("settings").hidden = false;
     } catch (e) { toast(e.message, true); }
   }
@@ -42,7 +43,10 @@
   });
   document.querySelector("[data-power]").addEventListener("click", async () => {
     buzz();
-    try { const r = await api("/api/power", {}); toast(r.via === "wol" ? "Wake signal sent" : "Power"); }
+    try {
+      const r = await api("/api/power", {});
+      toast({ off: "Turning off", on: "Turning on…", wol: "Wake signal sent — the TV can take about 10 seconds" }[r.via] || "Power");
+    }
     catch (e) { toast(e.message, true); }
   });
   document.querySelectorAll("[data-app]").forEach(b => b.addEventListener("click", async () => {
@@ -75,6 +79,9 @@
         $("found").appendChild(b);
       });
     } catch (e) { $("found").textContent = e.message; }
+  };
+  $("saveMac").onclick = async () => {
+    try { await api("/api/mac", { mac: $("macIn").value }); toast("MAC address saved"); refresh(); } catch (e) { toast(e.message, true); }
   };
   $("pairStart").onclick = async () => {
     try { await api("/api/pair/start", {}); toast("Look at the TV for the PIN"); $("pinIn").focus(); } catch (e) { toast(e.message, true); }

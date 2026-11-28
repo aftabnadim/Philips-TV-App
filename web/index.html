@@ -101,7 +101,10 @@
     <p class="muted">Press Start pairing; a 4-digit PIN appears on the TV. Enter it here within 60 seconds.</p>
     <button id="pairStart" class="wide">Start pairing</button>
     <div class="line"><input id="pinIn" inputmode="numeric" maxlength="8" placeholder="PIN shown on TV"><button id="pairFinish">Pair</button></div>
-    <h3>3. Add to home screen</h3>
+    <h3>3. Switching the TV on</h3>
+    <p class="muted">To switch on from your phone, turn on <b>Switch on with Wi-Fi (WoWLAN)</b> on the TV (Settings → Wireless and networks). The wake signal needs the TV's MAC address; it is read during pairing, or copy it from the TV's network settings.</p>
+    <div class="line"><input id="macIn" placeholder="MAC, e.g. aa:bb:cc:dd:ee:ff" autocomplete="off" autocapitalize="off"><button id="saveMac">Save</button></div>
+    <h3>4. Add to home screen</h3>
     <p class="muted">iPhone: Safari → Share → Add to Home Screen. Android: Chrome ⋮ → Add to Home screen. The Mac running the bridge must be on.</p>
     <button id="closeSettings" class="wide primary">Done</button>
   </div>

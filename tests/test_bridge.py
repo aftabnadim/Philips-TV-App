@@ -109,7 +109,13 @@ check("keys delivered in order", tv.keys == seq, tv.keys)
 tv.nonce = "rotated-nonce-123"
 s, js = api("/api/key", {"key": "Home"}); check("re-authenticates after the TV rotates its nonce", s == 200 and tv.keys[-1] == "Home", js)
 s, js = api("/api/key", {"key": "Netflix"}); check("undocumented key refused", s == 502 and "Unknown key" in js["error"], js)
-s, js = api("/api/power", {}); check("power sends Standby", s == 200 and js["via"] == "key" and tv.keys[-1] == "Standby", js)
+wol = []
+pr.wake_on_lan = lambda mac, host=None, repeats=3: wol.append((mac, host))
+s, js = api("/api/power", {}); check("power when on: turns off with Standby", s == 200 and js["via"] == "off" and tv.keys[-1] == "Standby" and tv.power == "Standby", js)
+s, js = api("/api/power", {}); check("power in quick standby: powerstate On + wake signal", s == 200 and js["via"] == "on" and tv.power == "On" and wol == [("aa:bb:cc:dd:ee:ff", "192.168.1.40")], (js, tv.power, wol))
+tv.power = "Off"; wol.clear()
+s, js = api("/api/power", {}); check("power in deep standby: Wake-on-LAN only", s == 200 and js["via"] == "wol" and wol == [("aa:bb:cc:dd:ee:ff", "192.168.1.40")], (js, wol))
+tv.power = "On"
 s, js = api("/api/text", {"text": "dune"}); check("text entry", s == 200 and tv.texts == ["dune"], js)
 
 # --- 7. bridge restart reloads the pairing
@@ -128,8 +134,12 @@ s, js = api("/api/key", {"key": "Home"}); check("stale pairing reported", s == 5
 tv.reachable = False
 s, js = api("/api/key", {"key": "Home"}); check("unreachable TV reported", s == 502 and "Cannot reach" in js["error"], js)
 sent = []
-pr.wake_on_lan = lambda mac, *a: sent.append(mac)
-s, js = api("/api/power", {}); check("power falls back to Wake-on-LAN", s == 200 and js["via"] == "wol" and sent == ["aa:bb:cc:dd:ee:ff"], js)
+pr.wake_on_lan = lambda mac, *a, **k: sent.append(mac)
+s, js = api("/api/power", {}); check("unreachable TV: power falls back to Wake-on-LAN", s == 200 and js["via"] == "wol" and sent == ["aa:bb:cc:dd:ee:ff"], js)
+saved_mac = bridge2.cfg.pop("mac")
+s, js = api("/api/power", {}); check("no MAC: explains how to fix", s == 502 and "MAC address" in js["error"] and "WoWLAN" in js["error"], js)
+s, js = api("/api/mac", {"mac": "AA-BB-CC-DD-EE-01"}); check("manual MAC saved and normalised", s == 200 and js["status"]["mac"] == "aa:bb:cc:dd:ee:01", js)
+s, js = api("/api/mac", {"mac": "12:34"}); check("bad MAC rejected", s == 502 and "Invalid MAC" in js["error"], js)
 
 # --- 10. Wake-on-LAN packet format
 pkt = []
@@ -141,8 +151,11 @@ class U:
     def sendto(self, p, addr): pkt.append((p, addr))
 import importlib; real = importlib.reload(pr)   # restore the real wake_on_lan
 real.socket.socket = U
-real.wake_on_lan("aa:bb:cc:dd:ee:ff")
-check("magic packet is 6×FF + 16×MAC", pkt and pkt[0][0] == b"\xff" * 6 + bytes.fromhex("aabbccddeeff") * 16 and pkt[0][1][1] == 9)
+real.local_ip = lambda: "192.168.1.23"
+n_sent = real.wake_on_lan("aa:bb:cc:dd:ee:ff", "192.168.1.40")
+dests = sorted(set(a for _, a in pkt))
+check("magic packet is 6×FF + 16×MAC", pkt and all(p == b"\xff" * 6 + bytes.fromhex("aabbccddeeff") * 16 for p, _ in pkt))
+check("wake burst: 3 targets × ports 9 and 7 × 3 repeats", n_sent == 18 and dests == [("192.168.1.255", 7), ("192.168.1.255", 9), ("192.168.1.40", 7), ("192.168.1.40", 9), ("255.255.255.255", 7), ("255.255.255.255", 9)], (n_sent, dests))
 
 print(f"{n - fails}/{n} passed")
 sys.exit(1 if fails else 0)

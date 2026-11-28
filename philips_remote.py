@@ -30,7 +30,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-VERSION = "1.0"
+VERSION = "1.1"
 CONFIG_PATH = os.environ.get("PHILIPS_REMOTE_CONFIG", os.path.expanduser("~/.philips_tv_remote.json"))
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 
@@ -246,6 +246,21 @@ class PhilipsTV:
             raise TVError(f"The TV answered HTTP {st} to text entry")
         return True
 
+    def powerstate(self):
+        """'On', 'Standby', 'StandbyKeep' ... as reported by the TV; raises TVError if unreachable."""
+        st, js = self.request("GET", "powerstate")
+        if st == 401:
+            raise TVError("The TV rejected the stored pairing. Pair again from the settings panel.")
+        if st != 200 or not isinstance(js, dict):
+            raise TVError(f"The TV answered HTTP {st} to a power-state query")
+        return str(js.get("powerstate", ""))
+
+    def set_powerstate(self, state):
+        st, js = self.request("POST", "powerstate", {"powerstate": state})
+        if st >= 300:
+            raise TVError(f"The TV answered HTTP {st} when asked to switch {state}")
+        return True
+
     def network_mac(self):
         """MAC address of the interface with Wake-on-LAN enabled, if the TV reports it."""
         try:
@@ -278,14 +293,37 @@ class PhilipsTV:
         return True
 
 
-def wake_on_lan(mac, broadcast="255.255.255.255", port=9):
-    m = bytes.fromhex(mac.replace(":", "").replace("-", ""))
-    if len(m) != 6:
-        raise TVError(f"Invalid MAC address {mac!r}")
+def normalise_mac(mac):
+    h = "".join(c for c in str(mac) if c in "0123456789abcdefABCDEF")
+    if len(h) != 12:
+        raise TVError(f"Invalid MAC address {mac!r}; it should look like aa:bb:cc:dd:ee:ff")
+    return ":".join(h[i:i + 2] for i in range(0, 12, 2)).lower()
+
+
+def wake_on_lan(mac, host=None, repeats=3):
+    """Send the magic packet to the limited broadcast, the /24 subnet broadcast and the TV's last address,
+    on ports 9 and 7, several times (macOS often does not forward 255.255.255.255 onto Wi-Fi)."""
+    m = bytes.fromhex(normalise_mac(mac).replace(":", ""))
     packet = b"\xff" * 6 + m * 16
+    targets = ["255.255.255.255"]
+    ip = local_ip()
+    if not ip.startswith("127."):
+        targets.append(str(ipaddress.ip_network(ip + "/24", strict=False).broadcast_address))
+    if host:
+        targets.append(host)
+    sent = 0
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        s.sendto(packet, (broadcast, port))
+        for _ in range(repeats):
+            for t in targets:
+                for port in (9, 7):
+                    try:
+                        s.sendto(packet, (t, port)); sent += 1
+                    except OSError:
+                        pass
+    if not sent:
+        raise TVError("Could not send the wake signal on this network.")
+    return sent
 
 
 def local_ip():
@@ -389,16 +427,42 @@ class Bridge:
         return self.tv().dial_launch(name)
 
     def power(self):
-        """Standby toggles the TV when it is reachable; otherwise send Wake-on-LAN if the MAC is known."""
+        """Off if the TV reports On; otherwise ask it to switch on and send Wake-on-LAN as well.
+
+        Returns (ok, how) with how in {"off", "on", "wol"}."""
         self._need_pair()
+        t = self.tv()
+        mac = self.cfg.get("mac")
         try:
-            return self.tv().key("Standby"), "key"
-        except TVError:
-            mac = self.cfg.get("mac")
-            if not mac:
-                raise TVError("The TV is not reachable and its MAC address is unknown, so it cannot be woken.")
-            wake_on_lan(mac)
-            return True, "wol"
+            state = t.powerstate()
+        except TVError as e:
+            if "Pair again" in str(e):
+                raise
+            state = None                                   # unreachable: deep standby
+        if state == "On":
+            t.key("Standby")
+            return True, "off"
+        if state is not None:                              # quick standby: the TV is still listening
+            try:
+                t.set_powerstate("On")
+            except TVError:
+                t.key("Standby")
+            if mac:
+                wake_on_lan(mac, self.cfg.get("host"))
+            return True, "on"
+        if not mac:
+            raise TVError("The TV is not on the network and its MAC address is unknown. Enter the MAC address "
+                          "in Settings (TV: Settings > Wireless and networks > View network settings) and turn on "
+                          "'Switch on with Wi-Fi (WoWLAN)' on the TV.")
+        wake_on_lan(mac, self.cfg.get("host"))
+        return True, "wol"
+
+    def set_mac(self, mac):
+        mac = normalise_mac(mac)
+        with self.lock:
+            self.cfg["mac"] = mac
+            save_config(self.cfg)
+        return mac
 
     def _need_pair(self):
         if not self.cfg.get("host"):
@@ -475,6 +539,8 @@ def make_handler(bridge):
                     bridge.text(str(body.get("text", ""))[:200]); return self._json(200, {"ok": True})
                 if path == "/api/app":
                     bridge.app(str(body.get("app", ""))); return self._json(200, {"ok": True})
+                if path == "/api/mac":
+                    bridge.set_mac(body.get("mac", "")); return self._json(200, {"ok": True, "status": bridge.status()})
                 if path == "/api/power":
                     _, how = bridge.power(); return self._json(200, {"ok": True, "via": how})
                 return self._json(404, {"error": "Unknown endpoint"})

@@ -39,6 +39,7 @@ class FakeTV:
         self.nonce = secrets.token_hex(16)
         self.last_pin = None
         self.reachable = True
+        self.power = "On"          # "On", "Standby" (quick standby, still on the network) or "Off" (deep standby)
         self.seen_nc = set()
 
     def check_digest(self, method, header, pw_lookup):
@@ -63,7 +64,7 @@ class FakeTV:
         return code, h, json.dumps(obj).encode() if obj is not None else b""
 
     def handle(self, port, method, path, headers, body):
-        if not self.reachable:
+        if not self.reachable or self.power == "Off":
             raise OSError("No route to host")
         b = json.loads(body or b"{}") if port == JS_PORT else None
         auth = headers.get("Authorization")
@@ -103,6 +104,17 @@ class FakeTV:
                 return self._json(200, {"error_id": "INVALID_PIN"})
             self.users[dev["id"]] = ak; del self.pending[dev["id"]]
             return self._json(200, {"error_id": "SUCCESS"})
+        if path == "/6/powerstate":
+            if not authed(): return self._json(401, challenge=True)
+            if method == "GET":
+                return self._json(200, {"powerstate": self.power})
+            self.power = b.get("powerstate", self.power)
+            return self._json(200, {})
+        if method == "POST" and path == "/6/input/key" and b.get("key") == "Standby":
+            if not authed(): return self._json(401, challenge=True)
+            self.keys.append("Standby")
+            self.power = "Standby" if self.power == "On" else self.power   # Standby key only switches OFF on Titan OS
+            return self._json(200, {})
         if method == "POST" and path in ("/6/input/key", "/6/input/textentry"):
             if not authed(): return self._json(401, challenge=True)
             (self.keys if path.endswith("key") else self.texts).append(b.get("key") or b.get("textentry"))
