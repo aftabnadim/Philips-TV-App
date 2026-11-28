@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Philips TV Remote</title>
+<meta name="theme-color" content="#111214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TV Remote">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="remote">
+  <div class="top">
+    <span id="tvname" class="tvname">Philips TV</span>
+    <button class="icon" id="openSettings" aria-label="Settings">⚙︎</button>
+  </div>
+
+  <div class="row3">
+    <button class="power" data-power aria-label="Power">⏻</button>
+    <span></span>
+    <button class="k" data-key="Source"><small>SOURCES</small>⇥</button>
+  </div>
+
+  <div class="grid3 digits">
+    <button class="k" data-key="Digit1">1</button><button class="k" data-key="Digit2">2</button><button class="k" data-key="Digit3">3</button>
+    <button class="k" data-key="Digit4">4</button><button class="k" data-key="Digit5">5</button><button class="k" data-key="Digit6">6</button>
+    <button class="k" data-key="Digit7">7</button><button class="k" data-key="Digit8">8</button><button class="k" data-key="Digit9">9</button>
+    <button class="k txt" data-key="Subtitle">SUBTITLE</button><button class="k" data-key="Digit0">0</button><button class="k txt" data-key="Teletext">TEXT</button>
+  </div>
+
+  <div class="rocker-row">
+    <div class="rocker"><button class="k" data-key="VolumeUp" aria-label="Volume up">＋</button><span>VOL</span><button class="k" data-key="VolumeDown" aria-label="Volume down">－</button></div>
+    <div class="mid">
+      <button class="k" data-key="Mute" aria-label="Mute">🔇</button>
+      <button class="k txt" data-key="Online"><small>SMART TV</small>✦</button>
+    </div>
+    <div class="rocker"><button class="k" data-key="ChannelStepUp" aria-label="Channel up">⌃</button><span>CH</span><button class="k" data-key="ChannelStepDown" aria-label="Channel down">⌄</button></div>
+  </div>
+
+  <div class="apps">
+    <button class="app netflix" data-app="Netflix">NETFLIX</button>
+    <button class="app prime" data-app="AmazonInstantVideo">prime video</button>
+    <button class="app youtube" data-app="YouTube">▶ YouTube</button>
+  </div>
+
+  <div class="nav">
+    <button class="k corner" data-key="Home"><small>HOME</small>⌂</button>
+    <button class="dir up" data-key="CursorUp" aria-label="Up">▲</button>
+    <button class="k corner" data-key="Options"><small>OPTIONS</small>☰</button>
+    <button class="dir left" data-key="CursorLeft" aria-label="Left">◀</button>
+    <button class="ok" data-key="Confirm">OK</button>
+    <button class="dir right" data-key="CursorRight" aria-label="Right">▶</button>
+    <button class="k corner" data-key="Back"><small>BACK</small>↩</button>
+    <button class="dir down" data-key="CursorDown" aria-label="Down">▼</button>
+    <button class="k corner" data-key="WatchTV"><small>EXIT</small>TV</button>
+  </div>
+
+  <div class="grid4">
+    <button class="k" data-key="Info"><small>INFO</small>ⓘ</button>
+    <button class="k" data-key="Adjust"><small>SETTINGS</small>⚙</button>
+    <button class="k" data-key="Find"><small>SEARCH</small>⌕</button>
+    <button class="k" data-key="Viewmode"><small>FORMAT</small>▭</button>
+    <button class="k" data-key="Rewind" aria-label="Rewind">⏪</button>
+    <button class="k" data-key="PlayPause" aria-label="Play or pause">⏯</button>
+    <button class="k" data-key="Stop" aria-label="Stop">⏹</button>
+    <button class="k" data-key="FastForward" aria-label="Fast forward">⏩</button>
+  </div>
+
+  <div class="colors">
+    <button class="c red" data-key="RedColour" aria-label="Red"></button>
+    <button class="c green" data-key="GreenColour" aria-label="Green"></button>
+    <button class="c yellow" data-key="YellowColour" aria-label="Yellow"></button>
+    <button class="c blue" data-key="BlueColour" aria-label="Blue"></button>
+  </div>
+
+  <form id="typeForm" class="type">
+    <input id="typeText" placeholder="Type on the TV (search boxes)" autocomplete="off" autocapitalize="off">
+    <button type="submit">Send</button>
+  </form>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<div id="settings" class="sheet" hidden>
+  <div class="sheet-inner">
+    <h2>TV setup</h2>
+    <p id="setupState" class="muted"></p>
+    <h3>1. Find the TV</h3>
+    <p class="muted">The TV must be switched on and on the same Wi-Fi. Find its IP address under Settings → Network → View network settings on the TV, or search for it.</p>
+    <div class="line"><input id="hostIn" inputmode="decimal" placeholder="e.g. 192.168.1.40"><button id="saveHost">Use</button></div>
+    <button id="scan" class="wide">Search the network</button>
+    <div id="found"></div>
+    <h3>2. Pair</h3>
+    <p class="muted">Press Start pairing; a 4-digit PIN appears on the TV. Enter it here within 60 seconds.</p>
+    <button id="pairStart" class="wide">Start pairing</button>
+    <div class="line"><input id="pinIn" inputmode="numeric" maxlength="8" placeholder="PIN shown on TV"><button id="pairFinish">Pair</button></div>
+    <h3>3. Add to home screen</h3>
+    <p class="muted">iPhone: Safari → Share → Add to Home Screen. Android: Chrome ⋮ → Add to Home screen. The Mac running the bridge must be on.</p>
+    <button id="closeSettings" class="wide primary">Done</button>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
